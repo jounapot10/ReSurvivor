@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090b12">
+  <title>PSX Local Station</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <a class="brand" href="./">
+        <span class="logo">PS<span>1</span></span>
+        <span><b>LOCAL STATION</b><small>PLAYSTATION EMULATOR</small></span>
+      </a>
+      <div class="header-actions">
+        <button id="tvModeBtn" class="tv-pill-btn" type="button" aria-pressed="false">📺 TV režim</button>
+        <div class="header-right"><span class="status-dot"></span><span id="runtimeStatus">Připraveno k načtení</span></div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="kicker">RETRO CONSOLE · BROWSER POWERED</div>
+        <h1>Vrať se do <em>herní éry.</em></h1>
+        <p>Lokální herní rozhraní pro vlastní PlayStation 1 obrazy. Emulace běží na tvém zařízení přes EmulatorJS a WebAssembly.</p>
+      </section>
+
+      <section id="tvWarningBanner" class="banner banner-warn" hidden></section>
+      <section id="watchdogWarning" class="banner banner-error" hidden></section>
+
+      <section class="tv-library-section" aria-label="Rychlý výběr her">
+        <div class="section-heading">
+          <div class="card-title">TV KNIHOVNA HER</div>
+          <small class="muted">Na TV ovladači použij šipky a OK</small>
+        </div>
+        <div id="gameCards" class="game-cards">
+          <div class="empty-library">Načítám hry ze složky games/…</div>
+        </div>
+      </section>
+
+      <section class="layout">
+        <div class="player-panel">
+          <div class="panel-top">
+            <div><span class="pulse"></span><b>HERNÍ OBRAZOVKA</b></div>
+            <div class="top-actions">
+              <div class="perf-quick-bar" aria-label="Rychlý profil výkonu">
+                <button type="button" class="perf-btn" data-perf="tv-smooth" title="Auto frameskip (threshold 50%), bez VSync/ditheringu">Plynulý</button>
+                <button type="button" class="perf-btn" data-perf="tv-turbo" title="Pevný frameskip každý 2. snímek (25 FPS PAL)">25 FPS</button>
+                <button type="button" class="perf-btn" data-perf="tv-36" title="Auto frameskip (threshold 33%) – odemkne 30–50 FPS na PAL hrách">36+ FPS</button>
+                <button type="button" class="perf-btn" data-perf="tv-ultra" title="Každý 3. snímek (pro nejslabší TV)">Ultra</button>
+                <button type="button" class="perf-btn" data-perf="balanced" title="Plná kvalita pro PC">PC</button>
+              </div>
+              <button id="backToLibraryBtn" class="chip-btn" type="button" title="Zpět do knihovny">← Knihovna</button>
+              <span id="fpsBadge" class="chip fps-badge" hidden>-- FPS</span>
+              <span class="chip">PSX CORE</span>
+              <button id="fullscreenBtn" class="icon-btn" type="button" title="Celá obrazovka" aria-label="Celá obrazovka">⛶</button>
+            </div>
+          </div>
+          <div id="gameFrame">
+            <div id="game">
+              <div class="boot-screen">
+                <div class="boot-mark">PS</div>
+                <h2>Vyber hru nahoře nebo vpravo</h2>
+                <p>U her nad 200 MB doporučujeme na TV zapnutý režim nízké paměti nebo převod do <code>.CHD</code>.</p>
+              </div>
+            </div>
+          </div>
+          <div class="player-bottom">
+            <span id="gameLabel">Žádná hra není nastavena</span>
+            <span id="gameIdLabel" class="muted">Doporučený poměr obrazu 4:3</span>
+          </div>
+        </div>
+
+        <aside class="side">
+          <div class="card library-card">
+            <div class="card-title">KNIHOVNA HER</div>
+            <label class="field-label" for="gameSelect">Vyber přidanou hru</label>
+            <select id="gameSelect" class="game-select"><option value="">Načítám knihovnu…</option></select>
+            <div class="library-actions">
+              <button id="playSelectedBtn" class="primary-btn" type="button">▶ Spustit vybranou hru</button>
+              <button id="refreshGamesBtn" class="secondary-btn" type="button">Obnovit seznam</button>
+            </div>
+            <div class="upload-area">
+              <label class="field-label" for="gameFiles">Přidat hru ze zařízení</label>
+              <input id="gameFiles" type="file" multiple accept=".cue,.bin,.chd,.pbp,.iso,.img,.m3u,.7z,.zip">
+              <small>Pro vícestopou hru vyber současně soubor .cue a všechny související .bin. Soubory se streamují přímo na disk.</small>
+              <button id="uploadBtn" class="secondary-btn" type="button">＋ Přidat do knihovny</button>
+              <p id="libraryStatus" class="library-status" aria-live="polite">Hry se načítají ze složky games/.</p>
+            </div>
+            <div class="upload-area">
+              <label class="field-label" for="coverGameSelect">Nahrát obal hry (obrázek na kartu)</label>
+              <select id="coverGameSelect" class="game-select"><option value="">— Vyber hru pro obal —</option></select>
+              <input id="coverFileInput" type="file" accept=".jpg,.jpeg,.png,.webp" style="margin-top:6px">
+              <button id="uploadCoverBtn" class="secondary-btn" type="button">🖼 Uložit obal</button>
+              <p id="coverStatus" class="library-status"></p>
+            </div>
+            <div class="upload-area">
+              <div class="field-label">Místo na disku (zálohy .BIN/.CUE)</div>
+              <div id="storageBox" class="library-status">Kontroluji zálohy…</div>
+              <button id="deleteBackupsBtn" class="secondary-btn danger-btn" type="button" hidden>🗑 Smazat zálohy .BIN/.CUE</button>
+            </div>
+          </div>
+
+          <div class="card backup-card">
+            <div class="card-title">ZÁLOHA SAVŮ A NASTAVENÍ</div>
+            <button id="exportSavesBtn" class="secondary-btn" type="button" style="margin-top:0">⬇ Exportovat savy a nastavení (.json)</button>
+            <label class="field-label" for="importSavesInput" style="margin-top:10px">Obnovit ze zálohy</label>
+            <input id="importSavesInput" type="file" accept=".json">
+            <p id="backupStatus" class="library-status">Export zahrnuje Memory Card / Save States z prohlížeče (IDBFS) i oblíbené hry.</p>
+          </div>
+
+          <div class="card tv-connect-card">
+            <div class="card-title">SPUŠTĚNÍ NA TELEVIZI</div>
+            <div id="tvUrlBox" class="bios-report">Zjišťuji adresu v domácí síti…</div>
+            <div class="toggle-list">
+              <label class="toggle-row">
+                <input id="tvModeToggle" type="checkbox">
+                <span>TV rozhraní (velké dlaždice, méně efektů)</span>
+              </label>
+              <label class="toggle-row">
+                <input id="lowMemToggle" type="checkbox">
+                <span>Režim nízké paměti (vypne RAM/IndexedDB cache)</span>
+              </label>
+              <label class="toggle-row">
+                <input id="fastAudioToggle" type="checkbox">
+                <span>Rychlejší režim bez XA/CD hudby (+FPS na slabé TV)</span>
+              </label>
+            </div>
+            <div class="language-row">
+              <label for="tvScaleSelect">Velikost / rozlišení obrazu na TV</label>
+              <select id="tvScaleSelect" class="game-select">
+                <option value="full">Plná velikost (pixelated)</option>
+                <option value="720p">Kompaktní 720p (960×720)</option>
+                <option value="480p">Lehké 480p (640×480)</option>
+                <option value="360p">Ultra-lehké 360p (480×360)</option>
+                <option value="240p">Minimální 240p (320×240 – nativní PS1)</option>
+                <option value="144p">Extrémní 144p (192×144 – nejmenší zátěž GPU)</option>
+              </select>
+              <small>PS1 už uvnitř běží na 240p (480i se zmenšuje na 320×240). Menší plocha uleví GPU 4K televize.</small>
+            </div>
+            <div class="language-row">
+              <label for="perfProfileSelect">Profil výkonu emulátoru</label>
+              <select id="perfProfileSelect" class="game-select">
+                <option value="tv-turbo">TV Turbo – 25 FPS PAL (výchozí pro TV)</option>
+                <option value="tv-36">TV 35–50 FPS Auto (odemkne vyšší FPS na PAL)</option>
+                <option value="tv-smooth">TV Plynulý (auto threshold 50%, bez I-cache)</option>
+                <option value="tv-ultra">TV Ultra (každý 3. snímek, PSX CPU 38 %)</option>
+                <option value="balanced">PC / Standardní (plná kvalita)</option>
+              </select>
+              <small id="perfProfileDesc">Vyber profil podle výkonu TV. Savy i Memory Card zůstanou zachované.</small>
+              <button id="applyPerfBtn" class="secondary-btn" type="button">Použít profil a přenastavit emulátor</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">SYSTÉM</div>
+            <div class="metric"><span>Emulátor</span><b>EmulatorJS · Stable</b></div>
+            <div class="language-row">
+              <label for="coreSelect">PS1 emulační jádro</label>
+              <select id="coreSelect" class="game-select">
+                <option value="psx">PCSX-ReARMed (doporučeno pro TV)</option>
+                <option value="mednafen_psx_hw">Mednafen PSX HW (náročnější)</option>
+              </select>
+              <small>Změna jádra se použije při příštím spuštění hry.</small>
+            </div>
+            <div class="language-row">
+              <label for="biosSelect">Výběr BIOSu</label>
+              <select id="biosSelect" class="game-select">
+                <option value="auto">Automaticky podle regionu hry (doporučeno)</option>
+              </select>
+              <small>Pro evropské hry (Europe/PAL) automaticky použije <code>scph5502.bin</code>, pro USA <code>scph5501.bin</code>.</small>
+            </div>
+            <div class="language-row">
+              <label>Nalezené BIOSy</label>
+              <div id="biosReport" class="bios-report">Kontroluji BIOS…</div>
+            </div>
+            <div class="language-row">
+              <label for="languageSelect">Jazyk emulátoru</label>
+              <select id="languageSelect" class="game-select">
+                <option value="en-US">English (US)</option>
+                <option value="pt-BR">Português (Brasil)</option>
+                <option value="es-419">Español (Latinoamérica)</option>
+                <option value="el-GR">Ελληνικά</option>
+                <option value="ja-JP">日本語</option>
+                <option value="zh-CN">中文（简体）</option>
+                <option value="hi-IN">हिन्दी</option>
+                <option value="ar-SA">العربية</option>
+                <option value="jv-ID">Basa Jawa</option>
+                <option value="bn-BD">বাংলা</option>
+                <option value="ru-RU">Русский</option>
+                <option value="de-DE">Deutsch</option>
+                <option value="ko-KR">한국어</option>
+                <option value="fr-FR">Français</option>
+                <option value="it-IT">Italiano</option>
+                <option value="tr-TR">Türkçe</option>
+                <option value="fa-AF">فارسی</option>
+                <option value="ro-RO">Română</option>
+                <option value="km-KH">ភាសាខ្មែរ</option>
+                <option value="vi-VN">Tiếng Việt</option>
+                <option value="uk-UA">Українська</option>
+                <option value="ur-PK">اردو</option>
+              </select>
+              <small>Pouze jazyky oficiálně dostupné v EmulatorJS. České rozhraní knihovny zůstává zachováno.</small>
+            </div>
+            <div class="metric"><span>Grafika</span><b id="webglStatus">Kontroluji…</b></div>
+            <div class="metric"><span>Gamepad</span><b id="gamepadStatus">Zjišťuji…</b></div>
+            <div class="metric"><span>Paměťový režim</span><b id="memoryStatus">Kontroluji…</b></div>
+            <div class="metric"><span>Více vláken</span><b id="threadStatus">Kontroluji…</b></div>
+          </div>
+
+          <div class="card tips-card">
+            <div class="card-title">RYCHLÉ NÁPOVĚDY</div>
+            <div class="tip"><span>01</span><div><b>Spouštěj přes server</b><p>Použij START.bat / START.sh. Server se automaticky naváže na místní síť pro TV.</p></div></div>
+            <div class="tip"><span>02</span><div><b>Proč se hra na TV zasekne?</b><p>Nekomprimovaný .BIN má 250–430 MB. Převod do .CHD (viz convert_to_chd.bat) zmenší hru zhruba na polovinu a ušetří RAM.</p></div></div>
+            <div class="tip"><span>03</span><div><b>Ukládání</b><p>Každá hra má nyní vlastní unikátní ID, takže se savy mezi hrami nepřepisují.</p></div></div>
+          </div>
+
+          <div class="card diagnostic">
+            <div class="card-title">DIAGNOSTIKA</div>
+            <div id="diagnostics">Provádím kontrolu prohlížeče…</div>
+            <button id="reloadBtn" class="secondary-btn" type="button">Znovu načíst emulátor</button>
+          </div>
+        </aside>
+      </section>
+
+      <section class="bottom-info">
+        <div><b>Ovládání</b><p>Klávesnice, USB/Bluetooth gamepad i šipky + OK na dálkovém ovladači TV.</p></div>
+        <div><b>Výkon na TV</b><p>Při sekání vypni shadery a přepni jádro na PCSX-ReARMed. Nejvíce pomůže převod .BIN/.CUE do .CHD.</p></div>
+        <div><b>Soukromí</b><p>Hry a BIOS zůstávají pouze na tvém PC. EmulatorJS Stable se načítá z oficiálního CDN.</p></div>
+      </section>
+    </main>
+    <footer>PSX LOCAL STATION · Nepřikládá BIOS ani komerční hry.</footer>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
