@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import unquote
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import zlib
+from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent
 GAMES = ROOT / "games"
@@ -513,7 +515,22 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
 
     def log_message(self, format, *args):
-        # Keep console output readable and concise.
+        if self.command == "GET" and self.path.split("?", 1)[0] == "/":
+            forwarded = self.headers.get("X-Forwarded-For", "")
+            ip = forwarded.split(",", 1)[0].strip() if forwarded else self.client_address[0]
+            try:
+                address = ipaddress.ip_address(ip)
+                if address.is_loopback:
+                    source = "localhost"
+                elif address.is_private:
+                    source = "lan"
+                else:
+                    source = "public"
+            except ValueError:
+                source = "unknown"
+            ua = self.headers.get("User-Agent", "")
+            now = datetime.now(timezone.utc).isoformat()
+            print(f"[VISITOR] {now} ip={ip} source={source} ua={ua}", flush=True)
         super().log_message(format, *args)
 
     def send_json(self, payload, code=200):
