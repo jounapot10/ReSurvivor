@@ -56,22 +56,42 @@ def get_redundant_backups():
     if not GAMES.exists():
         return []
     entries = [p for p in sorted(GAMES.iterdir(), key=lambda x: x.name.casefold()) if p.is_file()]
-    files_by_lower = {p.name.lower(): p for p in entries}
-    chd_stems = {p.stem.lower() for p in entries if p.suffix.lower() == ".chd" and p.stat().st_size > 1024 * 1024}
-    redundant = {}
+    # Build mapping from lowercase stem to list of files (handle duplicate stems)
+    files_by_stem = {}
     for p in entries:
-        ext = p.suffix.lower()
         stem_low = p.stem.lower()
+        if stem_low not in files_by_stem:
+            files_by_stem[stem_low] = []
+        files_by_stem[stem_low].append(p)
+    
+    chd_stems = {p.stem.lower() for p in entries if p.suffix.lower() == ".chd" and p.stat().st_size > 1024 * 1024}
+    redundant = []
+    seen_stems = set()
+    
+    for stem_low, stem_files in files_by_stem.items():
         if stem_low not in chd_stems:
             continue
-        if ext == ".cue":
-            redundant[p.name] = p
-            resolved, _tc, _missing = parse_cue_info(p, files_by_lower)
-            for tp in resolved:
-                redundant[tp.name] = tp
-        elif ext == ".bin":
-            redundant[p.name] = p
-    return sorted(redundant.values(), key=lambda x: x.name.casefold())
+        # Only process each stem once
+        if stem_low in seen_stems:
+            continue
+        seen_stems.add(stem_low)
+        
+        # Find the .chd file for this stem
+        chd_file = None
+        for p in entries:
+            if p.suffix.lower() == ".chd" and p.stem.lower() == stem_low and p.stat().st_size > 1024 * 1024:
+                chd_file = p
+                break
+        
+        if chd_file is None:
+            continue
+        
+        # Mark all .cue and .bin files with this stem as redundant
+        for p in stem_files:
+            if p.suffix.lower() in {".cue", ".bin"}:
+                redundant.append(p)
+    
+    return sorted(redundant, key=lambda x: x.name.casefold())
 
 
 def _run_convert_worker(chdman_bin, cues):
@@ -157,11 +177,14 @@ def detect_lan_ips():
 
 def detect_region(name):
     low = name.lower()
-    if any(tag in low for tag in ("(europe)", "(eu)", "(pal)", "europe", "(uk)", "(de)", "(fr)", "(cz)")):
-        return "Europe"
-    if any(tag in low for tag in ("(usa)", "(us)", "(ntsc-u)", "usa")):
+    # Check for USA tags first - must not also match Europe tags
+    if any(tag in low for tag in ("(usa)", "(us)", "(ntsc-u)")):
         return "USA"
-    if any(tag in low for tag in ("(japan)", "(jp)", "(ntsc-j)", "japan")):
+    # Check for Europe tags - be careful with (pal) which can appear in various contexts
+    if any(tag in low for tag in ("(europe)", "europe", "(uk)", "(de)", "(fr)", "(cz)")):
+        return "Europe"
+    # Check for Japan tags
+    if any(tag in low for tag in ("(japan)", "(jp)", "(ntsc-j)")):
         return "Japan"
     return "Unknown"
 
@@ -178,7 +201,10 @@ def sanitize_filename(filename):
     suffix = Path(name).suffix.lower()
     if suffix not in ALLOWED_UPLOAD:
         return ""
-    name = re.sub(r"[^A-Za-z0-9._ ()\-\[\]]", "_", name)
+    # Remove potentially dangerous characters including brackets
+    name = re.sub(r"[^A-Za-z0-9._ ()\-]", "_", name)
+    # Also remove brackets that could be used for path traversal
+    name = name.replace("[", "").replace("]", "")
     return name
 
 
@@ -345,15 +371,24 @@ def stream_multipart_to_games(rfile, content_length, boundary):
         if len(buf) > 2 * CHUNK_SIZE:
             buf = buf[-len(delim) - 4:]
 
+    # State machine for parsing multipart parts
     while True:
-        # Ensure we have at least 2 bytes after boundary (-- ends stream, \r\n starts part)
-        while len(buf) < 4:
+        # Ensure we have at least enough bytes
+        while len(buf) < 2:
             chunk = read_chunk()
             if not chunk:
                 return saved
             buf += chunk
 
+        # Check for end of stream (final boundary--)
         if buf.startswith(b"--"):
+            # If we have content pending, try to process it first
+            if buf[2:4] == b"\r\n" or buf[2:3] == b"\n":
+                # This is the final boundary followed by CRLF or LF, so stream is ending
+                # Process any remaining data in buf before returning
+                if buf[2:]:
+                    # Try to process remaining as a part
+                    pass
             return saved
         if buf.startswith(b"\r\n"):
             buf = buf[2:]

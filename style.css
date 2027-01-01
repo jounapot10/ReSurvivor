@@ -76,6 +76,13 @@ button:focus,select:focus,input:focus,a:focus,.game-card:focus{outline:3px solid
 .chip{font-size:9px;padding:5px 8px;border:1px solid #3c365f;border-radius:30px;color:#c4baff;letter-spacing:.12em}
 .chip-btn{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#201e35;color:#e6e1ff;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .icon-btn{width:34px;height:32px;border:1px solid var(--line);border-radius:8px;color:#ddd8ff;background:#201e35;font-size:20px;cursor:pointer;line-height:1}
+#mobileControlsBtn{display:none}
+.mobile-controls-editor{position:fixed;z-index:100000;left:50%;bottom:12px;transform:translateX(-50%);width:min(680px,calc(100% - 24px));display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 12px;border:1px solid #a99cff;border-radius:12px;background:#17152bf2;color:#fff;font-size:12px;box-shadow:0 10px 40px #0009}
+.mobile-controls-editor[hidden]{display:none}
+.mobile-controls-editor span{flex:1}
+.mobile-controls-editor button{padding:8px 12px;border:1px solid #6255a9;border-radius:8px;background:#443879;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.mobile-control-edit-mode .ejs_virtualGamepad_button,.mobile-control-edit-mode .b_dpad{outline:2px dashed #fff!important;outline-offset:3px!important;cursor:move!important;touch-action:none!important}
+.mobile-control-edit-mode .ejs_virtualGamepad_button{filter:drop-shadow(0 0 5px #b9adff)}
 
 #gameFrame{background:#020307;min-height:320px;display:grid;place-items:center}
 #game{width:100%;height:auto;min-height:340px;aspect-ratio:4/3;max-height:76vh;position:relative;overflow:hidden}
@@ -191,4 +198,7 @@ body.tv-mode button:focus,body.tv-mode .game-card:focus{outline:4px solid #c5baf
   .diagnostic{grid-column:auto}
   .player-bottom{font-size:10px}
   #gameFrame,#game{min-height:240px}
+}
+@media(pointer:coarse),(max-width:900px){
+  #mobileControlsBtn{display:inline-block}
 }

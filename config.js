@@ -1,5 +1,4 @@
-/*
- * Základní nastavení PSX Local Station.
+/* Základní nastavení PSX Local Station.
  * BIOSy se načítají z lokální složky bios/ a vybírají se automaticky podle regionu hry.
  * Názvy souborů musí přesně odpovídat velikosti písmen na disku (důležité pro Linux/macOS).
  */
@@ -28,5 +27,12 @@ window.PSX_CONFIG = {
   // Výchozí hlasitost (0.0 až 1.0)
   volume: 0.85,
   // Časovač (v sekundách), po kterém se zobrazí nápověda při zaseknutém načítání
-  loadWatchdogSeconds: 90
+  loadWatchdogSeconds: 90,
+  // PS1 Boot sequence settings
+  bootSequence: {
+    enabled: true,
+    logoPath: "ps1-logo.png",
+    displayTime: 2000, // milliseconds
+    showSystemMenu: true
+  }
 };

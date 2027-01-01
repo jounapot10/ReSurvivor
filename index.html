@@ -36,9 +36,30 @@
           <div class="card-title">TV KNIHOVNA HER</div>
           <small class="muted">Na TV ovladači použij šipky a OK</small>
         </div>
-        <div id="gameCards" class="game-cards">
-          <div class="empty-library">Načítám hry ze složky games/…</div>
+        
+        <!-- Horizontal infinite scroll container -->
+        <div class="game-scroll-container" id="gameScrollContainer">
+          <div class="game-scroll-track" id="gameScrollTrack">
+            <!-- Game cards are inserted here by JavaScript -->
+          </div>
+          <!-- Scrollbar indicator -->
+          <div class="scroll-indicator">
+            <div class="scroll-progress" id="scrollProgress"></div>
+          </div>
         </div>
+        
+        <!-- Pagination controls -->
+        <div class="scroll-controls">
+          <button class="scroll-btn prev-btn" aria-label="Předchozí stránka">
+            ←
+          </button>
+          <span class="scroll-info" id="scrollInfo">1 / 1</span>
+          <button class="scroll-btn next-btn" aria-label="Další stránka">
+            →
+          </button>
+        </div>
+        
+        <div class="empty-library">Načítám hry ze složky games/…</div>
       </section>
 
       <section class="layout">
@@ -54,6 +75,7 @@
                 <button type="button" class="perf-btn" data-perf="balanced" title="Plná kvalita pro PC">PC</button>
               </div>
               <button id="backToLibraryBtn" class="chip-btn" type="button" title="Zpět do knihovny">← Knihovna</button>
+              <button id="mobileControlsBtn" class="chip-btn" type="button" title="Přesunout mobilní tlačítka">↔ Tlačítka</button>
               <span id="fpsBadge" class="chip fps-badge" hidden>-- FPS</span>
               <span class="chip">PSX CORE</span>
               <button id="fullscreenBtn" class="icon-btn" type="button" title="Celá obrazovka" aria-label="Celá obrazovka">⛶</button>
@@ -67,6 +89,11 @@
                 <p>U her nad 200 MB doporučujeme na TV zapnutý režim nízké paměti nebo převod do <code>.CHD</code>.</p>
               </div>
             </div>
+            <div id="mobileControlsEditor" class="mobile-controls-editor" hidden>
+              <span>Drž a přesuň tlačítko. Pozice se uloží na tomto zařízení.</span>
+              <button id="mobileControlsResetBtn" type="button">Reset</button>
+              <button id="mobileControlsDoneBtn" type="button">Hotovo</button>
+            </div>
           </div>
           <div class="player-bottom">
             <span id="gameLabel">Žádná hra není nastavena</span>
@@ -77,7 +104,7 @@
         <aside class="side">
           <div class="card library-card">
             <div class="card-title">KNIHOVNA HER</div>
-            <label class="field-label" for="gameSelect">Vyber přidanou hru</label>
+            <label class="field-label" for="gameSelect">Vybrat přidanou hru</label>
             <select id="gameSelect" class="game-select"><option value="">Načítám knihovnu…</option></select>
             <div class="library-actions">
               <button id="playSelectedBtn" class="primary-btn" type="button">▶ Spustit vybranou hru</button>
@@ -236,6 +263,505 @@
   </div>
 
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.compat.js"></script>
+  <!-- Infinite scroll library logic -->
+  <script>
+    // Horizontal Infinite Scroll Library for Game Cards
+    (function() {
+      'use strict';
+      
+      // Configuration
+      const CONFIG = {
+        scrollSpeed: 0.8,         // Scroll rychlost (0.5 - plynulejší, 1 - okamžitý)
+        snapAmount: 260,          // Šířka jednoho herního karty pro snap-to
+        snapSpeed: 150,           // Rychlost snap animation (ms)
+        bufferCount: 3,           // Počet karet před/a za viditelnými
+        breakpoint: 900,          // Šířka viewportu pro přepnutí módu
+        enabled: true             // Zda je infinite scroll zapnut
+      };
+      
+      // State
+      const state = {
+        totalGames: 0,
+        visibleCount: 0,
+        cardWidth: 0,
+        currentScroll: 0,
+        isScrolling: false,
+        direction: 'right'
+      };
+      
+      // Initialize after DOM is ready
+      document.addEventListener('DOMContentLoaded', initInfiniteScroll);
+      
+      function initInfiniteScroll() {
+        // Zjistíme jestli jsme na mobilu nebo TV
+        const isMobile = window.innerWidth < CONFIG.breakpoint;
+        
+        if (isMobile) {
+          // Na mobilech zůstaneme se standardním grid layoutem, ale hry stále načteme.
+          resetToGridLayout();
+          loadGames(false);
+          return;
+        }
+        
+        // Přepneme na horizontal scroll layout
+        enableHorizontalScroll();
+        setupEventListeners();
+        loadGames(true);
+      }
+      
+      // Event listeners setup
+      function setupEventListeners() {
+        const scrollContainer = document.getElementById('gameScrollContainer');
+        const scrollTrack = document.getElementById('gameScrollTrack');
+        const prevBtn = document.querySelector('.prev-btn');
+        const nextBtn = document.querySelector('.next-btn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        
+        if (!scrollContainer || !scrollTrack || !prevBtn || !nextBtn || !fullscreenBtn) return;
+        
+        // Výpočet šířky jednoho karty - zařídit až po načtení her
+        if (scrollTrack.firstElementChild) {
+          state.cardWidth = parseFloat(getComputedStyle(scrollTrack.firstElementChild).width) || 260;
+        } else {
+          // Kartám ještě není načteno, použijeme výchozí hodnotu a počkáme
+          state.cardWidth = 260;
+        }
+        
+        // Event listeners pro tlačítka navigace
+        prevBtn.addEventListener('click', () => scrollToPage(-1));
+        nextBtn.addEventListener('click', () => scrollToPage(1));
+        
+        // Fullscreen button handler - unified mobile+desktop support
+        fullscreenBtn.addEventListener('click', function() {
+          const gameFrame = document.getElementById('gameFrame');
+          if (!gameFrame) return;
+          
+          if (!document.fullscreenElement) {
+            // Enter fullscreen with fallback for different browsers
+            if (gameFrame.requestFullscreen) {
+              gameFrame.requestFullscreen();
+            } else if (gameFrame.mozRequestFullScreen) { // Firefox
+              gameFrame.mozRequestFullScreen();
+            } else if (gameFrame.webkitRequestFullscreen) { // Chrome, Safari, Opera
+              gameFrame.webkitRequestFullscreen.call(gameFrame.documentElement);
+            }
+          } else {
+            // Exit fullscreen with fallback
+            if (document.exitFullscreen) {
+              document.exitFullscreen();
+            } else if (document.mozCancelFullScreen) {
+              document.mozCancelFullScreen();
+            } else if (document.webkitExitFullscreen) {
+              document.webkitExitFullscreen();
+            }
+          }
+        });
+        
+        // Podpora ESC key pro exit fullscreen
+        document.addEventListener('keydown', function(e) {
+          if (e.key === 'Escape' && document.fullscreenElement) {
+            if (document.exitFullscreen) {
+              document.exitFullscreen();
+            }
+          }
+        });
+        
+        // Půdoslouchací události pro přirozený scroll
+        scrollContainer.addEventListener('scroll', debounce(handleScroll, 50));
+        
+        // Klávesová navigace pro scroll
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            scrollToPage(-1);
+          }
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            scrollToPage(1);
+          }
+        });
+  
+  // Fullscreen button handler - already defined in setupEventListeners()
+  // Kept for backwards compatibility - delegates to setupEventListeners
+  document.getElementById('fullscreenBtn').addEventListener('click', function() {
+    // Intentionally left empty - handler registered in setupEventListeners()
+  });
+  
+  // Support ESC key to exit fullscreen
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && document.fullscreenElement) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      }
+    }
+  });
+      }
+      
+      function enableHorizontalScroll() {
+        const scrollContainer = document.getElementById('gameScrollContainer');
+        const scrollTrack = document.getElementById('gameScrollTrack');
+        const prevBtn = document.querySelector('.prev-btn');
+        const nextBtn = document.querySelector('.next-btn');
+        const scrollProgress = document.getElementById('scrollProgress');
+        const scrollInfo = document.getElementById('scrollInfo');
+        
+        if (!scrollContainer || !scrollTrack) return;
+        
+        // Nastavení CSS pro horizontal scrolling
+        scrollContainer.style.overflowX = 'auto';
+        scrollContainer.style.overflowY = 'hidden';
+        scrollContainer.style.scrollBehavior = 'smooth';
+        scrollTrack.style.display = 'flex';
+        scrollTrack.style.gap = '14px';
+        scrollTrack.style.transition = 'transform 0.3s ease';
+        scrollProgress.style.width = '100%';
+        
+        // Uložení referencí pro později
+        state.scrollContainer = scrollContainer;
+        state.scrollTrack = scrollTrack;
+        state.prevBtn = prevBtn;
+        state.nextBtn = nextBtn;
+        state.scrollProgress = scrollProgress;
+        state.scrollInfo = scrollInfo;
+      }
+      
+      function loadGames(withBuffers) {
+        // Načtení her z API
+        fetchGames()
+          .then(games => {
+            state.totalGames = games.length;
+            renderGames(games, withBuffers);
+            if (withBuffers) setupScrollLogic();
+            updateScrollInfo();
+          })
+          .catch(err => {
+            console.error('Chyba při načítání her:', err);
+            document.getElementById('gameScrollContainer').innerHTML = 
+              '<div class="empty-library">Chyba při načítání her</div>';
+          });
+  
+  // Fullscreen button handler - already defined in setupEventListeners()
+  // Kept for backwards compatibility - delegates to setupEventListeners
+  document.getElementById('fullscreenBtn').addEventListener('click', function() {
+    // Intentionally left empty - handler registered in setupEventListeners()
+  });
+  
+  // Support ESC key to exit fullscreen
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && document.fullscreenElement) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      }
+    }
+  });
+      }
+      
+      async function fetchGames() {
+        try {
+          const response = await fetch('/api/games');
+          if (!response.ok) throw new Error('Network response was not ok');
+          const games = await response.json();
+          // Filtrujeme jen spustitelné hry
+          return games.filter(g => g.type && g.type !== 'cue' || g.compressed);
+        } catch (error) {
+          console.error('Chyba fetch her:', error);
+          return [];
+        }
+      }
+      
+      function renderGames(games, withBuffers) {
+        const scrollTrack = document.getElementById('gameScrollTrack');
+        if (!scrollTrack) return;
+        
+        // Clear existing cards
+        scrollTrack.innerHTML = '';
+        
+        // Calculate optimal card width based on available space
+        const container = document.getElementById('gameScrollContainer');
+        if (container) {
+          state.cardWidth = Math.max(200, Math.min(280, (container.clientWidth - 28) / 4)); // 4 cards visible roughly
+        } else {
+          state.cardWidth = 260;
+        }
+        
+        // Create game cards
+        games.forEach((game, index) => {
+          const card = createGameCard(game, index, withBuffers);
+          scrollTrack.appendChild(card);
+        });
+  
+  // Fullscreen button handler - already defined in setupEventListeners()
+  // Kept for backwards compatibility - delegates to setupEventListeners
+  document.getElementById('fullscreenBtn').addEventListener('click', function() {
+    // Intentionally left empty - handler registered in setupEventListeners()
+  });
+  
+  // Support ESC key to exit fullscreen
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && document.fullscreenElement) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      }
+    }
+  });
+        
+        // Add buffer cards at start and end for infinite scroll effect
+        if (withBuffers) addBufferCards(games.length);
+      }
+      
+      function createGameCard(game, index, withBuffers) {
+        const card = document.createElement('div');
+        card.className = 'game-card';
+        card.style.flex = '0 0 auto';
+        card.style.width = withBuffers ? `${state.cardWidth}px` : '100%';
+        
+        // Extract size from game info
+        const sizeMB = game.size ? Math.round(game.size / (1024 * 1024)) : 0;
+        const sizeClass = sizeMB > 300 ? 'badge-warn' : sizeMB > 100 ? 'badge-ok' : '';
+        
+        // Zkrácení textu - vlastní funkce místo volání truncateText
+        const truncate = (text, maxLength) => {
+          if (!text) return '';
+          if (text.length <= maxLength) return text;
+          return text.substring(0, maxLength - 1) + '…';
+        };
+        
+        card.innerHTML = `
+          <div class="game-card-cover" style="background: ${game.cover ? 'url(images/' + game.cover + ') center / cover' : '#0b0f1b'}">
+            ${game.cover ? '' : '<div class="game-card-cover-placeholder">' + (game.name ? game.name.substring(0, 3) : '?') + '</div>'}
+          </div>
+          <div class="game-card-body">
+            <div class="game-card-title" title="${game.name}">${truncate(game.name || 'Neznámá hra', 20)}</div>
+            <div class="game-card-badges">
+              ${game.compressed ? '<span class="badge badge-type">.CHD</span>' : ''}
+              ${game.region ? '<span class="badge badge-region">' + game.region + '</span>' : ''}
+              ${sizeClass ? '<span class="badge ' + sizeClass + '">' + sizeMB + ' MB</span>' : ''}
+            </div>
+            <div class="game-card-action">${game.trackCount || 1} track(s)</div>
+          </div>
+        `;
+        
+        // Přidání click handleru
+        card.addEventListener('click', () => selectGame(game));
+        
+        return card;
+      }
+      
+      function truncuncateText(text, maxLength) {
+        if (!text) return '';
+        if (text.length <= maxLength) return text;
+        return text.substring(0, maxLength - 1) + '…';
+      }
+      
+      function addBufferCards(totalGames) {
+        const scrollTrack = document.getElementById('gameScrollTrack');
+        if (!scrollTrack) return;
+        
+        // Přidáme Buffer karty na začátek a konec pro plynulý scroll
+        // Tyto karty nejsou viditelné, ale umožňují neomezený scroll
+        const bufferCount = CONFIG.bufferCount;
+        
+        // Buffer karty na začátek (duplikace z konce)
+        for (let i = Math.max(0, totalGames - bufferCount); i < totalGames; i++) {
+          const bufferCard = document.createElement('div');
+          bufferCard.className = 'game-card buffer-card';
+          bufferCard.style.width = state.cardWidth + 'px';
+          bufferCard.innerHTML = '<div class="empty-library" style="width:100%">Buffer</div>';
+          scrollTrack.insertBefore(bufferCard, scrollTrack.firstChild);
+        }
+        
+        // Buffer karty na konec (duplikace z začátku)
+        for (let i = 0; i < bufferCount; i++) {
+          const idx = i % totalGames;
+          if (idx >= 0 && idx < totalGames) {
+            const bufferCard = document.createElement('div');
+            bufferCard.className = 'game-card buffer-card';
+            bufferCard.style.width = state.cardWidth + 'px';
+            bufferCard.innerHTML = '<div class="empty-library" style="width:100%">Buffer</div>';
+            scrollTrack.appendChild(bufferCard);
+          }
+        }
+      }
+      
+      function setupScrollLogic() {
+        const scrollContainer = state.scrollContainer;
+        const scrollTrack = state.scrollTrack;
+        const prevBtn = state.prevBtn;
+        const nextBtn = state.nextBtn;
+        
+        if (!scrollContainer || !scrollTrack || !prevBtn || !nextBtn) return;
+        
+        // Výpočet šířky jednoho karty - zařídit až po načtení her
+        if (scrollTrack.firstElementChild) {
+          state.cardWidth = parseFloat(getComputedStyle(scrollTrack.firstElementChild).width) || 260;
+        } else {
+          // Kartám ještě není načteno, použijeme výchozí hodnotu a počkáme
+          state.cardWidth = 260;
+        }
+        
+        // Event listeners pro tlačítka
+        prevBtn.addEventListener('click', () => scrollToPage(-1));
+        nextBtn.addEventListener('click', () => scrollToPage(1));
+        
+        // Půdoslouchací události pro přirozený scroll
+        scrollContainer.addEventListener('scroll', debounce(handleScroll, 50));
+        
+        // Klávesová navigace
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            scrollToPage(-1);
+          }
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            scrollToPage(1);
+          }
+        });
+  
+  // Fullscreen button handler - already defined in setupEventListeners()
+  // Kept for backwards compatibility - delegates to setupEventListeners
+  document.getElementById('fullscreenBtn').addEventListener('click', function() {
+    // Intentionally left empty - handler registered in setupEventListeners()
+  });
+  
+  // Support ESC key to exit fullscreen
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && document.fullscreenElement) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      }
+    }
+  });
+      }
+      
+      function handleScroll() {
+        const scrollTrack = state.scrollTrack;
+        if (!scrollTrack) return;
+        
+        // Aktualizace progress baru
+        const maxScroll = scrollTrack.scrollWidth - scrollTrack.clientWidth;
+        const currentScroll = scrollTrack.scrollLeft;
+        const progress = currentScroll / maxScroll;
+        
+        if (state.scrollProgress) {
+          state.scrollProgress.style.width = (progress * 100) + '%';
+        }
+        
+        // Manual scroll navigation - no auto-scrolling to avoid conflicts
+        // Users control scroll with buttons/keys only
+        // Auto-scrolling disabled to prevent jitter and conflicts with button navigation
+      }
+      
+      function scrollToPage(direction) {
+        if (state.isScrolling) return;
+        state.isScrolling = true;
+        
+        const scrollTrack = state.scrollTrack;
+        const currentLeft = scrollTrack.scrollLeft;
+        const pageAmount = state.cardWidth * 4; // Scroll o 4 karty najednou
+        const targetLeft = currentLeft + (direction * pageAmount);
+        
+        // Omezení scrollu
+        const maxScroll = scrollTrack.scrollWidth - scrollTrack.clientWidth;
+        const boundedLeft = Math.max(0, Math.min(targetLeft, maxScroll));
+        
+        // Plynulé animování
+        scrollTrack.style.transition = 'transform 0.3s ease';
+        scrollTrack.scrollLeft = boundedLeft;
+        
+        // Reset transition po dokončení
+        setTimeout(() => {
+          scrollTrack.style.transition = '';
+          state.isScrolling = false;
+        }, CONFIG.snapSpeed);
+      }
+      
+      function updateScrollInfo() {
+        const scrollInfo = document.getElementById('scrollInfo');
+        if (!scrollInfo) return;
+        
+        const totalPages = Math.max(1, Math.ceil(state.totalGames / 8)); // 8 her na "stránku"
+        scrollInfo.textContent = '1 / ' + totalPages;
+      }
+      
+      function selectGame(game) {
+        if (!game || !game.file) return;
+
+        // app.js načte EmulatorJS pouze přes ?game=. Přímé přesměrování
+        // proto používáme i na TV, mobilu i desktopu.
+        const url = new URL(window.location.href);
+        url.searchParams.set('game', game.file);
+        if (document.body.classList.contains('tv-mode')) {
+          url.searchParams.set('tv', '1');
+        }
+        window.location.href = url.toString();
+      }
+      
+      // Utility function - debounce
+      function debounce(func, wait) {
+        let timeout;
+        return function executedFunction(...args) {
+          const later = function() {
+            clearTimeout(timeout);
+            func(...args);
+          };
+          clearTimeout(timeout);
+          timeout = setTimeout(later, wait);
+        };
+      }
+      
+      // Auto-initialize na resize
+      let resizeTimeout;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+          // Pokud se změní šířka viewportu pod breakpointem, vrátíme grid
+          if (window.innerWidth < CONFIG.breakpoint) {
+            resetToGridLayout();
+          }
+        }, 250);
+      });
+  
+  // Fullscreen button handler - already defined in setupEventListeners()
+  // Kept for backwards compatibility - delegates to setupEventListeners
+  document.getElementById('fullscreenBtn').addEventListener('click', function() {
+    // Intentionally left empty - handler registered in setupEventListeners()
+  });
+  
+  // Support ESC key to exit fullscreen
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && document.fullscreenElement) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      }
+    }
+  });
+      
+      function resetToGridLayout() {
+        // Vrátíme původní grid layout pro menší obrazovky
+        const scrollContainer = document.getElementById('gameScrollContainer');
+        const scrollTrack = document.getElementById('gameScrollTrack');
+        
+        if (scrollContainer && scrollTrack) {
+          Array.prototype.forEach.call(scrollTrack.querySelectorAll('.buffer-card'), function(card) {
+            card.remove();
+          });
+          scrollContainer.style.overflowX = 'hidden';
+          scrollContainer.style.overflowY = 'auto';
+          scrollTrack.style.display = 'grid';
+          scrollTrack.style.gridTemplateColumns = 'repeat(auto-fill, minmax(260px, 1fr))';
+          scrollTrack.style.gap = '14px';
+          scrollTrack.style.transition = '';
+          
+          // Skryjeme kontrolky posouvání
+          const prevBtn = document.querySelector('.prev-btn');
+          const nextBtn = document.querySelector('.next-btn');
+          if (prevBtn) prevBtn.style.display = 'none';
+          if (nextBtn) nextBtn.style.display = 'none';
+        }
+      }
+    })();
+  </script>
 </body>
 </html>

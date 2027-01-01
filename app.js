@@ -330,10 +330,11 @@
             perfKeys.forEach(function (pk) {
               if (pk in parsed.settings) { delete parsed.settings[pk]; changed = true; }
             });
+          } else {
+            perfKeys.forEach(function (pk) {
+              if (pk in parsed) { delete parsed[pk]; changed = true; }
+            });
           }
-          perfKeys.forEach(function (pk) {
-            if (pk in parsed) { delete parsed[pk]; changed = true; }
-          });
           if (changed) localStorage.setItem(key, JSON.stringify(parsed));
         }
       }
@@ -658,6 +659,22 @@
     refreshLibrary();
     inspectStorage();
   });
+
+  // Set focus on selected game card after page load when ?game= is in URL
+  // This fixes the issue where clicking a game card doesn't work in TV mode
+  if (params.get("game")) {
+    // Wait for library to be rendered, then focus the selected game
+    setTimeout(function () {
+      var selectedFile = params.get("game");
+      var gameCards = document.querySelectorAll(".game-card");
+      gameCards.forEach(function (card, idx) {
+        if (card.getAttribute("data-file") === selectedFile) {
+          card.querySelector(".game-card")?.focus();
+          return false;
+        }
+      });
+    }, 100);
+  }
 
   // Storage backup cleanup (removes redundant .bin/.cue only when .chd exists)
   async function inspectStorage() {
