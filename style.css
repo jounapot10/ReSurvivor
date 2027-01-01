@@ -157,6 +157,10 @@ footer{padding:8px 0 26px;text-align:center;color:#69748a;font-size:10px;letter-
 #gameFrame:fullscreen #game{width:min(100vw,133.333vh);height:min(75vw,100vh);max-height:100vh}
 #gameFrame:-webkit-full-screen{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
 #gameFrame:-webkit-full-screen #game{width:min(100vw,133.333vh);height:min(75vw,100vh);max-height:100vh}
+body.mobile-css-fullscreen{overflow:hidden}
+body.mobile-css-fullscreen .player-panel{overflow:visible!important}
+body.mobile-css-fullscreen #gameFrame{position:fixed!important;inset:0!important;z-index:99999!important;width:100vw!important;height:100vh!important;min-height:0!important;background:#000!important}
+body.mobile-css-fullscreen #gameFrame #game{width:min(100vw,133.333vh)!important;height:min(75vw,100vh)!important;max-height:100vh!important;min-height:0!important}
 
 /* TV MODE: ultra-lightweight player, zero shadows/blur/animations/extra chrome */
 body.tv-mode,body.tv-mode *{box-shadow:none!important;text-shadow:none!important;transition:none!important;animation:none!important}

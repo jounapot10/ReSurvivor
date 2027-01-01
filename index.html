@@ -316,9 +316,8 @@
         const scrollTrack = document.getElementById('gameScrollTrack');
         const prevBtn = document.querySelector('.prev-btn');
         const nextBtn = document.querySelector('.next-btn');
-        const fullscreenBtn = document.getElementById('fullscreenBtn');
         
-        if (!scrollContainer || !scrollTrack || !prevBtn || !nextBtn || !fullscreenBtn) return;
+        if (!scrollContainer || !scrollTrack || !prevBtn || !nextBtn) return;
         
         // Výpočet šířky jednoho karty - zařídit až po načtení her
         if (scrollTrack.firstElementChild) {
@@ -331,32 +330,6 @@
         // Event listeners pro tlačítka navigace
         prevBtn.addEventListener('click', () => scrollToPage(-1));
         nextBtn.addEventListener('click', () => scrollToPage(1));
-        
-        // Fullscreen button handler - unified mobile+desktop support
-        fullscreenBtn.addEventListener('click', function() {
-          const gameFrame = document.getElementById('gameFrame');
-          if (!gameFrame) return;
-          
-          if (!document.fullscreenElement) {
-            // Enter fullscreen with fallback for different browsers
-            if (gameFrame.requestFullscreen) {
-              gameFrame.requestFullscreen();
-            } else if (gameFrame.mozRequestFullScreen) { // Firefox
-              gameFrame.mozRequestFullScreen();
-            } else if (gameFrame.webkitRequestFullscreen) { // Chrome, Safari, Opera
-              gameFrame.webkitRequestFullscreen.call(gameFrame.documentElement);
-            }
-          } else {
-            // Exit fullscreen with fallback
-            if (document.exitFullscreen) {
-              document.exitFullscreen();
-            } else if (document.mozCancelFullScreen) {
-              document.mozCancelFullScreen();
-            } else if (document.webkitExitFullscreen) {
-              document.webkitExitFullscreen();
-            }
-          }
-        });
         
         // Podpora ESC key pro exit fullscreen
         document.addEventListener('keydown', function(e) {
@@ -381,12 +354,6 @@
             scrollToPage(1);
           }
         });
-  
-  // Fullscreen button handler - already defined in setupEventListeners()
-  // Kept for backwards compatibility - delegates to setupEventListeners
-  document.getElementById('fullscreenBtn').addEventListener('click', function() {
-    // Intentionally left empty - handler registered in setupEventListeners()
-  });
   
   // Support ESC key to exit fullscreen
   document.addEventListener('keydown', function(e) {
@@ -441,12 +408,6 @@
               '<div class="empty-library">Chyba při načítání her</div>';
           });
   
-  // Fullscreen button handler - already defined in setupEventListeners()
-  // Kept for backwards compatibility - delegates to setupEventListeners
-  document.getElementById('fullscreenBtn').addEventListener('click', function() {
-    // Intentionally left empty - handler registered in setupEventListeners()
-  });
-  
   // Support ESC key to exit fullscreen
   document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape' && document.fullscreenElement) {
@@ -490,12 +451,6 @@
           const card = createGameCard(game, index, withBuffers);
           scrollTrack.appendChild(card);
         });
-  
-  // Fullscreen button handler - already defined in setupEventListeners()
-  // Kept for backwards compatibility - delegates to setupEventListeners
-  document.getElementById('fullscreenBtn').addEventListener('click', function() {
-    // Intentionally left empty - handler registered in setupEventListeners()
-  });
   
   // Support ESC key to exit fullscreen
   document.addEventListener('keydown', function(e) {
@@ -619,12 +574,6 @@
           }
         });
   
-  // Fullscreen button handler - already defined in setupEventListeners()
-  // Kept for backwards compatibility - delegates to setupEventListeners
-  document.getElementById('fullscreenBtn').addEventListener('click', function() {
-    // Intentionally left empty - handler registered in setupEventListeners()
-  });
-  
   // Support ESC key to exit fullscreen
   document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape' && document.fullscreenElement) {
@@ -722,12 +671,6 @@
           }
         }, 250);
       });
-  
-  // Fullscreen button handler - already defined in setupEventListeners()
-  // Kept for backwards compatibility - delegates to setupEventListeners
-  document.getElementById('fullscreenBtn').addEventListener('click', function() {
-    // Intentionally left empty - handler registered in setupEventListeners()
-  });
   
   // Support ESC key to exit fullscreen
   document.addEventListener('keydown', function(e) {

@@ -1120,15 +1120,32 @@
     var target = $("gameFrame");
     if (!target) return;
     try {
-      if (!document.fullscreenElement) {
-        if (target.requestFullscreen) await target.requestFullscreen();
-        else if (target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
+      var fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement;
+      var cssFullscreen = document.body.classList.contains("mobile-css-fullscreen");
+      if (fullscreenElement || cssFullscreen) {
+        if (cssFullscreen) {
+          document.body.classList.remove("mobile-css-fullscreen");
+          return;
+        }
+        var exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
+        if (exit) await exit.call(document);
       } else {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+        var request = target.requestFullscreen || target.webkitRequestFullscreen || target.mozRequestFullScreen;
+        if (request) {
+          await request.call(target);
+          return;
+        }
+        var root = document.documentElement;
+        request = root.requestFullscreen || root.webkitRequestFullscreen || root.mozRequestFullScreen;
+        if (request) {
+          await request.call(root);
+          return;
+        }
+        document.body.classList.add("mobile-css-fullscreen");
       }
     } catch (e) {
       console.warn("Fullscreen není dostupný:", e);
+      document.body.classList.add("mobile-css-fullscreen");
     }
   }
   if ($("fullscreenBtn")) $("fullscreenBtn").addEventListener("click", enterFullscreen);
