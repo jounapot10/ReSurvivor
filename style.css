@@ -30,8 +30,15 @@ button:focus,select:focus,input:focus,a:focus,.game-card:focus{outline:3px solid
 .watchdog-actions button{width:auto;min-width:180px}
 
 .tv-library-section{margin:18px 0 20px}
+.tv-library-section{padding:18px;border:1px solid rgba(146,127,255,.18);border-radius:18px;background:linear-gradient(145deg,rgba(23,30,45,.96),rgba(12,16,27,.96));box-shadow:0 18px 55px #0004}
 .section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .section-heading .card-title{margin:0}
+.library-toolbar{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(110px,.7fr)) auto auto;gap:9px;align-items:end;margin:13px 0 15px;padding:12px;border:1px solid #293148;border-radius:13px;background:#0b101bd9}
+.library-toolbar label{display:grid;gap:5px;color:#99a4bb;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.library-toolbar input,.library-toolbar select{width:100%;min-width:0;padding:9px 10px;border:1px solid #333d55;border-radius:8px;background:#111827;color:#f4f5fb;font:inherit;font-size:12px;text-transform:none;letter-spacing:0}
+.library-toolbar input:focus,.library-toolbar select:focus{border-color:#a99cff;outline:none}
+.library-toolbar button{padding:9px 12px;border:1px solid #6255a9;border-radius:8px;background:#443879;color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.library-result-count{padding:9px 5px;color:#b9adff;font-size:11px;font-weight:700;white-space:nowrap}
 .game-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
 .game-card-wrap{position:relative;display:flex}
 .game-card-wrap .game-card{width:100%;padding-right:44px}
@@ -41,7 +48,11 @@ button:focus,select:focus,input:focus,a:focus,.game-card:focus{outline:3px solid
 .badge-last{background:#2d1f47;color:#e0caff;border:1px solid #6b4ba3}
 .danger-btn{border-color:#7f313e;background:#2b151a;color:#ffd0d6}
 .danger-btn:hover{filter:brightness(1.15)}
-.game-card{display:flex;align-items:stretch;gap:14px;text-align:left;padding:14px;border:2px solid var(--line);border-radius:14px;background:#141a2a;color:var(--text);font:inherit;cursor:pointer}
+.game-card{position:relative;display:flex;align-items:stretch;gap:14px;text-align:left;padding:14px;border:2px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#171e2d,#111827);color:var(--text);font:inherit;cursor:pointer}
+.game-card:hover{transform:translateY(-2px);border-color:#a99cff;background:linear-gradient(145deg,#20243c,#171d2d)}
+.library-fav-btn{position:absolute;top:9px;right:9px;z-index:2;width:32px;height:32px;border:1px solid #3a4258;border-radius:9px;background:#0d1220d9;color:#99a4bb;font-size:17px;cursor:pointer}
+.library-fav-btn:hover,.library-fav-btn:focus{border-color:#ffd082;color:#ffd082}
+.library-fav-btn.is-fav{border-color:#8a5e1f;background:#2e2412;color:#ffd082}
 .game-card-cover{width:76px;min-width:76px;height:76px;border-radius:10px;object-fit:cover;background:#0b0f1b;border:1px solid #2b3550}
 .game-card-cover-placeholder{display:grid;place-items:center;font-size:18px;font-weight:900;color:#b9adff;letter-spacing:-.05em}
 .game-card-body{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
@@ -58,6 +69,14 @@ button:focus,select:focus,input:focus,a:focus,.game-card:focus{outline:3px solid
 .game-card-warn{font-size:11px;color:#ffd082;line-height:1.35}
 .game-card-action{margin-top:auto;padding-top:4px;font-size:12px;font-weight:700;color:#b9adff}
 .empty-library{padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px}
+.game-scroll-container{border-radius:14px}
+.game-scroll-track{min-height:118px}
+.scroll-controls{margin-top:10px}
+.scroll-btn{border:1px solid #3a4258;border-radius:9px;background:#161d2c;color:#d8d1ff;font:inherit;font-weight:800;cursor:pointer}
+.scroll-btn:hover{border-color:#a99cff;background:#24213c}
+.scroll-info{color:#99a4bb;font-size:11px}
+.scroll-indicator{height:3px;margin-top:10px;border-radius:99px;background:#252d40;overflow:hidden}
+.scroll-progress{height:100%;border-radius:99px;background:linear-gradient(90deg,#927fff,#55e0a1)}
 
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
 .player-panel,.card{background:linear-gradient(160deg,#171e2d,#101522);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 20px 60px #0003}
@@ -193,6 +212,8 @@ body.tv-mode button:focus,body.tv-mode .game-card:focus{outline:4px solid #c5baf
   .layout{grid-template-columns:1fr}
   .side{grid-template-columns:repeat(2,minmax(0,1fr))}
   .diagnostic{grid-column:1/-1}
+  .library-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .library-search{grid-column:1/-1}
 }
 @media(max-width:600px){
   .shell{width:calc(100% - 22px)}
@@ -202,6 +223,10 @@ body.tv-mode button:focus,body.tv-mode .game-card:focus{outline:4px solid #c5baf
   .diagnostic{grid-column:auto}
   .player-bottom{font-size:10px}
   #gameFrame,#game{min-height:240px}
+  .tv-library-section{padding:12px;border-radius:14px}
+  .library-toolbar{grid-template-columns:1fr}
+  .library-search{grid-column:auto}
+  .library-result-count{text-align:center}
 }
 @media(pointer:coarse),(max-width:900px){
   #mobileControlsBtn{display:inline-block}

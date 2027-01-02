@@ -1,5 +1,28 @@
 # PSX Local Station – optimalizovaná verze pro PC i chytrou TV
 
+## Nové knihovní funkce
+- **Hledání a filtry:** název/soubor, typ obrazu, region a komprimace (`CHD` / nekomprimované).
+- **Oblíbené a naposledy hrané:** Infinity knihovna nyní používá stejné `localStorage` klíče jako hlavní aplikace.
+- **Karta s obalem:** obaly se načítají ze složky `games/` a na kartě je dostupné rychlé přidání do oblíbených.
+- **Visitor diagnostika:** server při `GET /` zapíše UTC čas, IP, zdroj (`localhost` / `lan` / `public`), User-Agent a X-Forwarded-For IP. IP sama o sobě neidentifikuje konkrétního člověka.
+- **Počty spuštění:** TV Infinity karta zobrazí počet spuštění každé hry. `POST /api/game-play` zvýší počet, `GET /api/game-stats` vrátí počty. Pokud je nastaven `DATABASE_URL` a psycopg2 je dostupné, použije se PostgreSQL; jinak `game_stats.json`. Na Render free filesystem se JSON při restartu/redeployi smaže.
+
+## Upload jednoho CHD přes Git LFS
+1. Spusť **`upload_chd_to_lfs.bat`**.
+2. Zadej název souboru, např. `Silent Hill (Europe) (En,Fr,De,Es,It).chd`.
+3. Soubor musí být ve složce `games\`.
+4. Batch ověří Git LFS tracking, vytvoří commit, uploadne LFS objekt a pushne aktuální branch na `origin`.
+
+Pokud soubor už je v posledním commitu stejný, batch oznámí, že není co uploadovat.
+
+## Upload aktualizovaných programových souborů
+1. Spusť **`upload_updates_to_github.bat`**.
+2. Zadej commit message.
+3. Batch stageuje všechny změny programových souborů, ale automaticky vynechá `games/*.chd`, `debug.txt`, `games/.gitattributes` a `__pycache__`.
+4. Vytvoří commit a pushne aktuální branch na `origin`.
+
+Pokud remote obsahuje novější commit, batch provede `fetch` + `rebase` a znovu pushne. Konflikty musíš vyřešit ručně.
+
 ## Co bylo opraveno a vylepšeno
 
 ### 1. Chyby opravené v konfiguraci a kódu

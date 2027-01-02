@@ -36,6 +36,41 @@
           <div class="card-title">TV KNIHOVNA HER</div>
           <small class="muted">Na TV ovladači použij šipky a OK</small>
         </div>
+        <div class="library-toolbar" aria-label="Filtrování knihovny">
+          <label class="library-search">
+            <span>Hledat</span>
+            <input id="gameSearch" type="search" placeholder="Název hry…" autocomplete="off">
+          </label>
+          <label>
+            <span>Typ</span>
+            <select id="gameTypeFilter">
+              <option value="">Všechny typy</option>
+              <option value="chd">CHD</option>
+              <option value="cue">CUE</option>
+              <option value="bin">BIN</option>
+              <option value="pbp">PBP</option>
+              <option value="iso">ISO</option>
+              <option value="img">IMG</option>
+              <option value="m3u">M3U</option>
+            </select>
+          </label>
+          <label>
+            <span>Region</span>
+            <select id="gameRegionFilter">
+              <option value="">Všechny regiony</option>
+            </select>
+          </label>
+          <label>
+            <span>Komprese</span>
+            <select id="gameCompressedFilter">
+              <option value="">Všechny</option>
+              <option value="compressed">TV ready / CHD</option>
+              <option value="uncompressed">Nekomprimované</option>
+            </select>
+          </label>
+          <button id="clearGameFilters" type="button">Vymazat</button>
+          <span id="gameResultCount" class="library-result-count">Načítám…</span>
+        </div>
         
         <!-- Horizontal infinite scroll container -->
         <div class="game-scroll-container" id="gameScrollContainer">
@@ -283,6 +318,10 @@
       // State
       const state = {
         totalGames: 0,
+        gameStats: {},
+        allGames: [],
+        filteredGames: [],
+        withBuffers: false,
         visibleCount: 0,
         cardWidth: 0,
         currentScroll: 0,
@@ -294,6 +333,7 @@
       document.addEventListener('DOMContentLoaded', initInfiniteScroll);
       
       function initInfiniteScroll() {
+        setupLibraryFilters();
         // Zjistíme jestli jsme na mobilu nebo TV
         const isMobile = window.innerWidth < CONFIG.breakpoint;
         
@@ -394,13 +434,30 @@
       }
       
       function loadGames(withBuffers) {
+        state.withBuffers = withBuffers;
         // Načtení her z API
         fetchGames()
           .then(games => {
-            state.totalGames = games.length;
-            renderGames(games, withBuffers);
+            state.allGames = games;
+            return fetch('/api/game-stats', {cache: 'no-store'})
+              .then(response => {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.json();
+              })
+              .then(stats => {
+                state.gameStats = stats || {};
+                populateRegionFilter();
+                applyFilters();
+              })
+              .catch(error => {
+                console.warn('Pocty spusteni se nepodarilo nacist:', error);
+                state.gameStats = {};
+                populateRegionFilter();
+                applyFilters();
+              });
+          })
+          .then(() => {
             if (withBuffers) setupScrollLogic();
-            updateScrollInfo();
           })
           .catch(err => {
             console.error('Chyba při načítání her:', err);
@@ -424,11 +481,107 @@
           if (!response.ok) throw new Error('Network response was not ok');
           const games = await response.json();
           // Filtrujeme jen spustitelné hry
-          return games.filter(g => g.type && g.type !== 'cue' || g.compressed);
+          return games.filter(g => g.type && (g.type !== 'cue' || g.compressed));
         } catch (error) {
           console.error('Chyba fetch her:', error);
           return [];
         }
+      }
+
+      function getFavorites() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem('psx-favorites') || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function getLastPlayed() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem('psx-last-played') || 'null');
+          return parsed && parsed.file ? parsed : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function toggleFavorite(file) {
+        const favorites = getFavorites();
+        const index = favorites.indexOf(file);
+        if (index === -1) favorites.push(file);
+        else favorites.splice(index, 1);
+        localStorage.setItem('psx-favorites', JSON.stringify(favorites));
+        applyFilters();
+      }
+
+      function setupLibraryFilters() {
+        const search = document.getElementById('gameSearch');
+        const type = document.getElementById('gameTypeFilter');
+        const region = document.getElementById('gameRegionFilter');
+        const compressed = document.getElementById('gameCompressedFilter');
+        const clear = document.getElementById('clearGameFilters');
+        [search, type, region, compressed].forEach((element) => {
+          if (!element) return;
+          element.addEventListener(element === search ? 'input' : 'change', applyFilters);
+        });
+        if (clear) clear.addEventListener('click', () => {
+          if (search) search.value = '';
+          if (type) type.value = '';
+          if (region) region.value = '';
+          if (compressed) compressed.value = '';
+          applyFilters();
+        });
+      }
+
+      function populateRegionFilter() {
+        const select = document.getElementById('gameRegionFilter');
+        if (!select) return;
+        const current = select.value;
+        const regions = Array.from(new Set(state.allGames.map(g => g.region).filter(Boolean))).sort();
+        select.innerHTML = '<option value="">Všechny regiony</option>';
+        regions.forEach(region => {
+          const option = document.createElement('option');
+          option.value = region;
+          option.textContent = region;
+          select.appendChild(option);
+        });
+        if (regions.includes(current)) select.value = current;
+      }
+
+      function applyFilters() {
+        const searchInput = document.getElementById('gameSearch');
+        const typeInput = document.getElementById('gameTypeFilter');
+        const regionInput = document.getElementById('gameRegionFilter');
+        const compressedInput = document.getElementById('gameCompressedFilter');
+        const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        const type = typeInput ? typeInput.value : '';
+        const region = regionInput ? regionInput.value : '';
+        const compressed = compressedInput ? compressedInput.value : '';
+        const favorites = getFavorites();
+        const last = getLastPlayed();
+        const filtered = state.allGames.filter(game => {
+          if (query && !(game.name || '').toLowerCase().includes(query) && !(game.file || '').toLowerCase().includes(query)) return false;
+          if (type && game.type !== type) return false;
+          if (region && game.region !== region) return false;
+          if (compressed === 'compressed' && !game.compressed) return false;
+          if (compressed === 'uncompressed' && game.compressed) return false;
+          return true;
+        }).sort((a, b) => {
+          const af = favorites.includes(a.file) ? 1 : 0;
+          const bf = favorites.includes(b.file) ? 1 : 0;
+          if (af !== bf) return bf - af;
+          const al = last && last.file === a.file ? 1 : 0;
+          const bl = last && last.file === b.file ? 1 : 0;
+          if (al !== bl) return bl - al;
+          return (a.name || '').localeCompare(b.name || '');
+        });
+        state.filteredGames = filtered;
+        state.totalGames = filtered.length;
+        renderGames(filtered, state.withBuffers);
+        updateScrollInfo();
+        const count = document.getElementById('gameResultCount');
+        if (count) count.textContent = filtered.length + ' / ' + state.allGames.length + ' her';
       }
       
       function renderGames(games, withBuffers) {
@@ -470,6 +623,9 @@
         card.className = 'game-card';
         card.style.flex = '0 0 auto';
         card.style.width = withBuffers ? `${state.cardWidth}px` : '100%';
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', 'Spustit ' + (game.name || 'Neznámá hra'));
         
         // Extract size from game info
         const sizeMB = game.size ? Math.round(game.size / (1024 * 1024)) : 0;
@@ -482,23 +638,45 @@
           return text.substring(0, maxLength - 1) + '…';
         };
         
+        const escapeHtml = (text) => String(text == null ? '' : text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const isFav = getFavorites().includes(game.file);
+        const last = getLastPlayed();
+        const isLast = last && last.file === game.file;
+        const coverUrl = game.cover ? 'games/' + encodeURIComponent(game.cover) : '';
         card.innerHTML = `
-          <div class="game-card-cover" style="background: ${game.cover ? 'url(images/' + game.cover + ') center / cover' : '#0b0f1b'}">
-            ${game.cover ? '' : '<div class="game-card-cover-placeholder">' + (game.name ? game.name.substring(0, 3) : '?') + '</div>'}
+          <div class="game-card-cover" style="background: ${coverUrl ? 'url(' + escapeHtml(coverUrl) + ') center / cover' : '#0b0f1b'}">
+            ${coverUrl ? '' : '<div class="game-card-cover-placeholder">' + escapeHtml(game.name ? game.name.substring(0, 3) : '?') + '</div>'}
           </div>
           <div class="game-card-body">
-            <div class="game-card-title" title="${game.name}">${truncate(game.name || 'Neznámá hra', 20)}</div>
+            <div class="game-card-title" title="${escapeHtml(game.name || '')}">${escapeHtml(truncate(game.name || 'Neznámá hra', 24))}</div>
             <div class="game-card-badges">
-              ${game.compressed ? '<span class="badge badge-type">.CHD</span>' : ''}
-              ${game.region ? '<span class="badge badge-region">' + game.region + '</span>' : ''}
+              ${game.compressed ? '<span class="badge badge-type">.CHD</span>' : '<span class="badge badge-type">.' + escapeHtml(String(game.type || '').toUpperCase()) + '</span>'}
+              ${game.region ? '<span class="badge badge-region">' + escapeHtml(game.region) + '</span>' : ''}
               ${sizeClass ? '<span class="badge ' + sizeClass + '">' + sizeMB + ' MB</span>' : ''}
+              ${isLast ? '<span class="badge badge-last">Naposledy</span>' : ''}
             </div>
-            <div class="game-card-action">${game.trackCount || 1} track(s)</div>
+            <div class="game-card-action">${isLast ? '▶ Pokračovat' : '▶ Spustit hru'} · ${state.gameStats[game.file] || 0} spuštění · ${game.trackCount || 1} track(s)</div>
           </div>
         `;
+        const favBtn = document.createElement('button');
+        favBtn.type = 'button';
+        favBtn.className = 'library-fav-btn' + (isFav ? ' is-fav' : '');
+        favBtn.textContent = isFav ? '★' : '☆';
+        favBtn.setAttribute('aria-label', isFav ? 'Odebrat z oblíbených' : 'Přidat do oblíbených');
+        favBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleFavorite(game.file);
+        });
+        card.appendChild(favBtn);
         
         // Přidání click handleru
         card.addEventListener('click', () => selectGame(game));
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectGame(game);
+          }
+        });
         
         return card;
       }
@@ -634,8 +812,18 @@
         scrollInfo.textContent = '1 / ' + totalPages;
       }
       
-      function selectGame(game) {
+      async function selectGame(game) {
         if (!game || !game.file) return;
+        localStorage.setItem('psx-last-played', JSON.stringify({file: game.file, ts: Date.now()}));
+        try {
+          const response = await fetch('/api/game-play?game=' + encodeURIComponent(game.file), {
+            method: 'POST',
+            keepalive: true
+          });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+        } catch (error) {
+          console.warn('Spusteni hry se nepodarilo zapocitat:', error);
+        }
 
         // app.js načte EmulatorJS pouze přes ?game=. Přímé přesměrování
         // proto používáme i na TV, mobilu i desktopu.

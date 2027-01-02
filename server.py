@@ -16,6 +16,10 @@ import tempfile
 import threading
 import zlib
 from datetime import datetime, timezone
+try:
+    import psycopg2
+except ImportError:
+    psycopg2 = None
 
 ROOT = Path(__file__).resolve().parent
 GAMES = ROOT / "games"
@@ -36,6 +40,9 @@ CONVERT_STATE = {
     "errors": [],
     "message": "",
 }
+STATS_LOCK = threading.Lock()
+GAME_STATS_FILE = ROOT / "game_stats.json"
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
 
 def find_chdman():
@@ -43,6 +50,78 @@ def find_chdman():
         if candidate.is_file():
             return str(candidate)
     return shutil.which("chdman")
+
+
+def load_game_stats():
+    try:
+        with GAME_STATS_FILE.open("r", encoding="utf-8") as handle:
+            parsed = json.load(handle)
+        return parsed if isinstance(parsed, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_game_stats(stats):
+    tmp = GAME_STATS_FILE.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        json.dump(stats, handle, ensure_ascii=False, sort_keys=True)
+    os.replace(tmp, GAME_STATS_FILE)
+
+
+def postgres_stats():
+    if not DATABASE_URL or psycopg2 is None:
+        return None
+    try:
+        conn = psycopg2.connect(DATABASE_URL)
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS game_stats (
+                        game_file TEXT PRIMARY KEY,
+                        play_count BIGINT NOT NULL DEFAULT 0
+                    )
+                """)
+        return conn
+    except Exception as exc:
+        print(f"[STATS] PostgreSQL unavailable: {exc}", flush=True)
+        return None
+
+
+def get_game_stats():
+    conn = postgres_stats()
+    if conn is not None:
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT game_file, play_count FROM game_stats")
+                    return {row[0]: int(row[1]) for row in cur.fetchall()}
+        finally:
+            conn.close()
+    with STATS_LOCK:
+        return load_game_stats()
+
+
+def increment_game_stat(game_file):
+    conn = postgres_stats()
+    if conn is not None:
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        INSERT INTO game_stats (game_file, play_count)
+                        VALUES (%s, 1)
+                        ON CONFLICT (game_file)
+                        DO UPDATE SET play_count = game_stats.play_count + 1
+                    """, (game_file,))
+                    cur.execute("SELECT play_count FROM game_stats WHERE game_file = %s", (game_file,))
+                    return int(cur.fetchone()[0])
+        finally:
+            conn.close()
+    with STATS_LOCK:
+        stats = load_game_stats()
+        stats[game_file] = int(stats.get(game_file, 0)) + 1
+        save_game_stats(stats)
+        return stats[game_file]
 
 
 def get_unconverted_cues():
@@ -698,11 +777,21 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"backups": items, "reclaimableBytes": total})
         if endpoint == "/api/games":
             return self.send_json(list_games())
+        if endpoint == "/api/game-stats":
+            return self.send_json(get_game_stats())
         return self._serve_static_with_range(head_only=False)
 
     def do_POST(self):
         from urllib.parse import parse_qs
         endpoint, _, query_str = self.path.partition("?")
+        if endpoint == "/api/game-play":
+            game_file = parse_qs(query_str).get("game", [""])[0]
+            if not game_file or game_file.split("/").pop() != game_file or ".." in game_file:
+                return self.send_json({"error": "Neplatny nazev hry."}, 400)
+            if not any(game["file"] == game_file for game in list_games()):
+                return self.send_json({"error": "Hra nebyla nalezena."}, 404)
+            count = increment_game_stat(game_file)
+            return self.send_json({"game": game_file, "count": count})
         if endpoint == "/api/storage/delete-backups":
             backups = get_redundant_backups()
             deleted = []
