@@ -96,8 +96,31 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host ""
 Write-Host "Pushuji commit na GitHub..."
 & git push origin $Branch
+if ($LASTEXITCODE -eq 0) {
+    Write-Host ""
+    Write-Host "Hotovo: $FileName je nahrany pres Git LFS na GitHub origin/$Branch."
+    exit 0
+}
+
+Write-Host "[INFO] Remote obsahuje novejsi commit. Provadim fetch + rebase..."
+& git fetch origin $Branch
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "[CHYBA] Git push selhal. LFS objekty mohou byt uz nahrane."
+    Write-Error "[CHYBA] git fetch selhal."
+    exit 1
+}
+& git rebase ("origin/" + $Branch)
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "[CHYBA] Rebase selhal. Vyres konflikty a spust batch znovu."
+    exit 1
+}
+& git lfs push origin $Branch
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "[CHYBA] Git LFS upload po rebase selhal."
+    exit 1
+}
+& git push origin $Branch
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "[CHYBA] Git push po rebase selhal."
     exit 1
 }
 
